@@ -1,7 +1,7 @@
 #include "SteppingAction.hh"
 #include "G4Step.hh"
 #include "G4Track.hh"
-#include "G4Electron.hh
+#include "G4Electron.hh"
 #include "G4SystemOfUnits.hh"
 #include <fstream>
 
