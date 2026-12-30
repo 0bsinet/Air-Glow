@@ -1,0 +1,11 @@
+name: base
+channels:
+  - conda-forge
+dependencies:
+  - python=3.14
+  - conda[version='>=26.11.0']
+  - mamba[version='>=2.10.0']
+  - certifi[version='>=2026.10.19']
+  - ca-certificates[version='>=2026.10.19']
+  - pip[version='>=26.2.2']
+prefix: /home/obsinet/miniforge3
