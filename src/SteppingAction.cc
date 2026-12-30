@@ -9,27 +9,33 @@
 static std::ofstream csvFile("secondaries.csv");
 static bool headerWritten = false;
 
+namespace B1 {
+
+SteppingAction::SteppingAction(EventAction* eventAction)
+    : fEventAction(eventAction) {}
+
 void SteppingAction::UserSteppingAction(const G4Step* step) {
   if (!headerWritten) {
     csvFile << "x_mm, y_mm, z_mm, t_ps, energy_eV\n";
     headerWritten = true;
   }
 
-  const G4Track* track = step->GetTrack();
+  const auto* secondaries = step->GetSecondaryInCurrentStep();
+  if (!secondaries) return;
 
-  // Only log secondary electrons on their very first step
-  if (track->GetDefinition() == G4Electron::Definition() &&
-      track->GetParentID() > 0 &&
-      track->GetCurrentStepNumber() == 1) {
-
-    auto pos = step->GetPreStepPoint()->GetPosition();
-    double t = step->GetPreStepPoint()->GetGlobalTime();
-    double ekin = step->GetPreStepPoint()->GetKineticEnergy();
+  for (const auto* secondary : *secondaries) {
+    if (secondary->GetDefinition() != G4Electron::Definition()) continue;
+  
+    const auto pos = secondary->GetPosition();
+    const double t = secondary->GetGlobalTime();
+    const double energy = secondary->GetKineticEnergy();
 
     csvFile << pos.x() / mm << ","
             << pos.y() / mm << ","
             << pos.z() / mm << ","
             << t / ps << ","
-            << ekin / eV << "\n";
+            << energy / eV << "\n";
   }
 }
+
+} // B1

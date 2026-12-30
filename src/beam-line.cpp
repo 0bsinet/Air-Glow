@@ -3,7 +3,7 @@
 
 #include "G4RunManagerFactory.hh"
 #include "G4UImanager.hh"
-#include "FTFP_BERT_LIV.hh"
+#include "G4PhysListFactory.hh"
 #include "G4ProductionCutsTable.hh"
 #include "G4SystemOfUnits.hh"
 #include "G4VisExecutive.hh"
@@ -24,7 +24,8 @@ int main(int argc, char** argv)
   runManager->SetUserInitialization(new B1::DetectorConstruction());
 
   // Register EM physics
-  G4VModularPhysicsList* physicsList = new FTFP_BERT_LIV();
+  G4PhysListFactory factory;
+  G4VModularPhysicsList* physicsList = factory.GetReferencePhysList("FTFP_BERT_LIV");
   physicsList->SetVerboseLevel(1);
   runManager->SetUserInitialization(physicsList);
   

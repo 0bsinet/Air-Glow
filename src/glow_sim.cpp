@@ -3,6 +3,9 @@
 #include <sstream>
 #include <cmath>
 #include <string>
+#include <random>
+#include <algorithm>
+#include <vector>
 
 #include "Garfield/MediumMagboltz.hh"
 #include "Garfield/ComponentUser.hh"
@@ -22,9 +25,8 @@ const double eps0_V_cm = 8.854e-14; // Permittivity of free space ( C / (V * cm)
 // Global clock updated at every microscopic step
 double g_current_time_ns = 0.0;
 
-// CSV files for UV photon emission coordinates
-std::ofstream out337("glow_337.csv"); // lambda = 337 nm
-std::ofstream out391("glow_391.csv"); // lambda = 391 nm
+std::ofstream out337("glow_337.csv"); // N2 C 
+std::ofstream out391("glow_391.csv"); // N2+ B 
 
 // Update the global clock as the electron moves through time
 void handleStep(double, double, double, double t, double, double, double, double,
@@ -41,7 +43,7 @@ void bunchField(const double x, const double y, const double z,
     return;
   }
 
-  // Spatially centered bunch field; ComponentUser supplies no time argument.
+  // Spatially centered bunch field
   const double z_center = z_start + c_cm_ns * g_current_time_ns;
   const double dz = z - z_center;
   const double sigma_z = c_cm_ns * sigma_t;
@@ -59,29 +61,35 @@ void bunchField(const double x, const double y, const double z,
   ez = 0.0;
 }
 
-// Callback triggered on every electron-molecule collision
-void handleInelastic(double x, double y, double z, double t,
+// In this N2/O2/Ar mixture, term 121 is N2 C,
+// an excitation channel that can feed the 337 nm band.
+void handleInelastic(double x, double y, double z, double,
                      int type, int level, Medium*) {
-  // Magboltz level excitation energies (eV) for N2 states:
-  // ~11.03 eV threshold -> emits 337 nm
-  // ~18.75 eV threshold -> emits 391 nm
-  if (level >= 15 && level <= 22) {
-    out337 << x * 10.0 << "," << y * 10.0 << "," << z * 10.0 << "\n"; // convert cm -> mm
-  } else if (level >= 28 && level <= 35) {
-    out391 << x * 10.0 << "," << y * 10.0 << "," << z * 10.0 << "\n"; 
+  if (type == 4 && level == 121) {
+    out337 << x * 10.0 << "," << y * 10.0 << "," << z * 10.0 << "\n";
+  }
+}
+
+// Term 6 is N2+ B ionisation (18.751 eV),
+// a source of the 391 nm band.
+void handleIonisation(double x, double y, double z, double,
+                      int type, int level, Medium*) {
+  if (type == 1 && level == 6) {
+    out391 << x * 10.0 << "," << y * 10.0 << "," << z * 10.0 << "\n";
   }
 }
 
 int main() {
-  out337 << "x_mm,y_mm,z_mm\n";
-  out391 << "x_mm,y_mm,z_mm\n";
-
   // Atmospheric air at 1 atm
   MediumMagboltz gas;
   gas.SetComposition("n2", 78.0, "o2", 21.0, "ar", 1.0);
   gas.SetTemperature(293.15);
   gas.SetPressure(760.0);
+  gas.SetMaxElectronEnergy(1.0e4); // 10 keV
+  std::cerr << "Initialising gas collision tables (max electron energy: "
+            << gas.GetMaxElectronEnergy() << " eV)...\n" << std::flush;
   gas.Initialise(true);
+  std::cerr << "Gas initialisation complete.\n" << std::flush;
 
   // Attach custom moving electric field to 1m x 1m x 2m box
   ComponentUser cmp;
@@ -95,17 +103,32 @@ int main() {
   // Configure microscopic electron tracker
   AvalancheMicroscopic aval;
   aval.SetSensor(&sensor);
+
+  // Manage N2 excitations and 
   aval.SetUserHandleInelastic(handleInelastic);
+  aval.SetUserHandleIonisation(handleIonisation);
+  aval.SetUserHandleStep(handleStep);
+
+  aval.EnableAvalancheSizeLimit(6000);
 
   // Read secondary electrons from Geant4's CSV file
   std::ifstream infile("secondaries.csv");
   std::string line;
   std::getline(infile, line);
 
-  aval.SetUserHandleStep(handleStep);
+  std::vector<std::string> inputLines;
+  while (std::getline(infile, line)) {
+    if (!line.empty()) inputLines.push_back(line);
+  }
+
+  // Randomly shuffle secondaries.csv
+  std::mt19937 rng(42);
+  std::shuffle(inputLines.begin(), inputLines.end(), rng);
 
   int count = 0;
-  while (std::getline(infile, line) && count < 10000) {
+  for (const std::string& line : inputLines) {
+    if (count >= 24905) break;
+
     std::stringstream ss(line);
     std::string val;
     double x_mm, y_mm, z_mm, t_ps, e_eV;
@@ -123,7 +146,9 @@ int main() {
     const double t_ns = t_ps * 1e-3;
 
     // Track this electron until its energy drops below excitation threshold (~10 eV)
-    g_current_time_ns = t_ns; 
+    g_current_time_ns = t_ns;
+
+    aval.SetTimeWindow(t_ns, t_ns + 0.02);
     aval.AvalancheElectron(x_cm, y_cm, z_cm, t_ns, e_eV, 0., 0., 0.);
     ++count;
   }

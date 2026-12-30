@@ -17,6 +17,7 @@ G4VPhysicalVolume* DetectorConstruction::Construct() {
   // 1m x 1m x 2m box filled with air
   auto* solidWorld = new G4Box("World", 0.5*m, 0.5*m, 1.0*m);
   auto* logicWorld = new G4LogicalVolume(solidWorld, airMat, "World");
+  fScoringVolume = logicWorld;
   auto* physWorld = new G4PVPlacement(
     nullptr, G4ThreeVector(), logicWorld, "World", nullptr, false, 0, true);
 
