@@ -11,9 +11,6 @@ static bool headerWritten = false;
 
 namespace B1 {
 
-SteppingAction::SteppingAction(EventAction* eventAction)
-    : fEventAction(eventAction) {}
-
 void SteppingAction::UserSteppingAction(const G4Step* step) {
   if (!headerWritten) {
     csvFile << "x_mm, y_mm, z_mm, t_ps, energy_eV\n";

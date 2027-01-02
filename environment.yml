@@ -1,4 +1,4 @@
-name: base
+name: air-glow
 channels:
   - conda-forge
 dependencies:
@@ -8,4 +8,7 @@ dependencies:
   - certifi[version='>=2026.10.19']
   - ca-certificates[version='>=2026.10.19']
   - pip[version='>=26.2.2']
-prefix: /home/obsinet/miniforge3
+  - numpy
+  - matplotlib
+  - geant4
+  - root

@@ -8,9 +8,7 @@ add_executable(beam-line
   src/beam-line.cpp
   src/ActionInitialization.cc
   src/DetectorConstruction.cc
-  src/EventAction.cc
   src/PrimaryGeneratorAction.cc
-  src/RunAction.cc
   src/SteppingAction.cc
 )
 target_compile_features(beam-line PRIVATE cxx_std_17)
@@ -33,6 +31,6 @@ target_compile_features(glow_sim PRIVATE cxx_std_17)
 target_include_directories(glow_sim PRIVATE ${GARFIELD_INCLUDE_DIR})
 target_link_libraries(glow_sim PRIVATE ${GARFIELD_LIBRARY})
 
-foreach(script init_vis.mac run1.mac vis.mac)
+foreach(script run1.mac)
   configure_file(${PROJECT_SOURCE_DIR}/${script} ${PROJECT_BINARY_DIR}/${script} COPYONLY)
 endforeach()

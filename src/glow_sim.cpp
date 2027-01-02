@@ -15,7 +15,7 @@
 using namespace Garfield;
 
 // CLEAR Bunch Parameters
-const double Q_bunch = 1.0e-9;      // Total charge (1.0 nC)
+const double Q_bunch = 1.0e-10;      // Total charge (0.1 nC)
 const double sigma_r = 0.1;         // Beam width (cm)
 const double sigma_t = 1.0e-3;      // Pulse duration (ns) 
 const double c_cm_ns = 29.9792;     // Speed of light (cm/ns)
@@ -27,6 +27,9 @@ double g_current_time_ns = 0.0;
 
 std::ofstream out337("glow_337.csv"); // N2 C 
 std::ofstream out391("glow_391.csv"); // N2+ B 
+
+constexpr int n2CExcitationLevel = 122;
+constexpr int n2PlusBIonisationLevel = 6;
 
 // Update the global clock as the electron moves through time
 void handleStep(double, double, double, double t, double, double, double, double,
@@ -61,20 +64,21 @@ void bunchField(const double x, const double y, const double z,
   ez = 0.0;
 }
 
-// In this N2/O2/Ar mixture, term 121 is N2 C,
-// an excitation channel that can feed the 337 nm band.
+// In the configured Magboltz table, term 122 is N2 C 3Pi, grouped over
+// vibrational levels 0-4. It can feed the second-positive-system bands,
+// including the 337.1 nm (0-0) band.
 void handleInelastic(double x, double y, double z, double,
                      int type, int level, Medium*) {
-  if (type == 4 && level == 121) {
+  if (type == 4 && level == n2CExcitationLevel) {
     out337 << x * 10.0 << "," << y * 10.0 << "," << z * 10.0 << "\n";
   }
 }
 
-// Term 6 is N2+ B ionisation (18.751 eV),
-// a source of the 391 nm band.
+// Term 6 is ionisation to N2+ B 2Sigma (18.751 eV), which can feed
+// the 391.4 nm first-negative-system (0-0) band.
 void handleIonisation(double x, double y, double z, double,
                       int type, int level, Medium*) {
-  if (type == 1 && level == 6) {
+  if (type == 1 && level == n2PlusBIonisationLevel) {
     out391 << x * 10.0 << "," << y * 10.0 << "," << z * 10.0 << "\n";
   }
 }
@@ -90,6 +94,34 @@ int main() {
             << gas.GetMaxElectronEnergy() << " eV)...\n" << std::flush;
   gas.Initialise(true);
   std::cerr << "Gas initialisation complete.\n" << std::flush;
+
+  // Fail visibly if a Magboltz update changes the meanings or indices of
+  // the selected cross-section terms.
+  int n2Gas = -1;
+  int collisionType = -1;
+  std::string description;
+  double energyLoss = 0.0;
+  if (!gas.GetLevel(n2CExcitationLevel, n2Gas, collisionType,
+                    description, energyLoss) ||
+      n2Gas != 0 || collisionType != 4 ||
+      description.find("C 3PI") == std::string::npos) {
+    std::cerr << "Magboltz level " << n2CExcitationLevel
+              << " is not the expected N2 C 3Pi excitation.\n";
+    return 1;
+  }
+
+  int ionGas = -1;
+  int ionCollisionType = -1;
+  std::string ionDescription;
+  double ionEnergyLoss = 0.0;
+  if (!gas.GetLevel(n2PlusBIonisationLevel, ionGas, ionCollisionType,
+                    ionDescription, ionEnergyLoss) ||
+      ionGas != 0 || ionCollisionType != 1 ||
+      ionDescription.find("IONISATION N2+ B2SIGMA") == std::string::npos) {
+    std::cerr << "Magboltz level " << n2PlusBIonisationLevel
+              << " is not the expected N2+ B 2Sigma ionisation.\n";
+    return 1;
+  }
 
   // Attach custom moving electric field to 1m x 1m x 2m box
   ComponentUser cmp;
@@ -111,6 +143,9 @@ int main() {
 
   aval.EnableAvalancheSizeLimit(6000);
 
+  out337 << "x_mm,y_mm,z_mm\n";
+  out391 << "x_mm,y_mm,z_mm\n";
+
   // Read secondary electrons from Geant4's CSV file
   std::ifstream infile("secondaries.csv");
   std::string line;
@@ -127,8 +162,6 @@ int main() {
 
   int count = 0;
   for (const std::string& line : inputLines) {
-    if (count >= 24905) break;
-
     std::stringstream ss(line);
     std::string val;
     double x_mm, y_mm, z_mm, t_ps, e_eV;
